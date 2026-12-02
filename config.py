@@ -1,7 +1,7 @@
 from datetime import datetime
 
 # ── CAMINHOS DAS BASES ──────────────────────────────────────
-import glob, os as _os
+import glob, os as _os, unicodedata as _ud
 
 # Suporte a variável de ambiente para execução em nuvem (GitHub Actions, etc.)
 # Localmente usa o caminho padrão; na nuvem, defina CAMINHO_BASE no ambiente.
@@ -10,18 +10,25 @@ CAMINHO_BASE    = _os.environ.get(
     r'C:\Users\Usuário\vBox\ONE PAGE'
 )
 
-def _glob_arquivo(pasta, padrao):
-    resultados = [f for f in glob.glob(_os.path.join(pasta, padrao)) if not _os.path.basename(f).startswith('~$')]
-    # Filtrar para excluir arquivos com "Copia" no nome
-    resultados = [f for f in resultados if 'Copia' not in _os.path.basename(f)]
-    return resultados[0] if resultados else None
+def _arquivo_exato(pasta, nome):
+    # Nomes fixos e exatos — usuário mantém backups com datas no nome (ex.: "... - Julho.xlsx"),
+    # então NUNCA usar wildcard: exigir match exato para não pegar arquivo arquivado.
+    # Windows/OneDrive pode armazenar nomes em NFD; comparamos normalizado (NFC) contra listdir.
+    alvo = _ud.normalize('NFC', nome)
+    try:
+        for real in _os.listdir(pasta):
+            if _ud.normalize('NFC', real) == alvo:
+                return _os.path.join(pasta, real)
+    except FileNotFoundError:
+        pass
+    return None
 
-ARQUIVO_1       = _glob_arquivo(CAMINHO_BASE, '*BASES ONE PAGE*.xlsx')
-ARQUIVO_2       = _glob_arquivo(CAMINHO_BASE, 'ONE PAGE - ATUAL_V2.xlsm')
+ARQUIVO_1       = _arquivo_exato(CAMINHO_BASE, 'ATUALIZAÇÃO - BASES ONE PAGE.xlsx')
+ARQUIVO_2       = _arquivo_exato(CAMINHO_BASE, 'ONE PAGE - ATUAL_V2.xlsm')
 SHEET_BASE1     = 'TB_CAP'            # sheet da Base 1 (transações diárias)
 SHEET_BASE2     = 'CAPTAÇÃO ATUAL'    # sheet da Base 2 (transações diárias)
 SHEET_HISTORICO = 'HISTÓRICO CAP'     # sheet com dados acumulados mensais
-SHEET_CUSTODIA  = 'TB_POSITIVADOR'    # sheet de custódia
+SHEET_CUSTODIA  = 'TB_DIVERSIFICADOR'  # sheet de custódia (detalhada por produto)
 
 # ── COLUNAS CAPTAÇÃO ─────────────────────────────────────────
 COLUNA_STATUS   = 'STATUS'
@@ -30,23 +37,33 @@ COLUNA_TIME     = 'Núcleo'
 COLUNA_ASSESSOR = 'Assessor'
 COLUNA_DATA     = 'Data'
 
-# ── COLUNAS CUSTÓDIA (TB_POSITIVADOR) ───────────────────────
+# ── COLUNAS CUSTÓDIA (TB_DIVERSIFICADOR) ──────────────────────
+# A TB_DIVERSIFICADOR vem uma linha por produto/cliente.
+# O ETL agrega a coluna NET por assessor/núcleo para formar o total de custódia.
+CUST_CODIGO     = 'Codigo_Real'       # chave estável do assessor (na TB_CAP a coluna é 'Codigo Real')
 CUST_ASSESSOR   = 'Assessor'
 CUST_TIME       = 'Núcleo'
-CUST_VALOR      = 'Net Em M'
-CUST_STATUS     = 'Status'
+CUST_VALOR      = 'NET'
+CUST_STATUS     = 'Status'            # inexistente na TB_DIVERSIFICADOR; mantido para compatibilidade
 CUST_LIMITE_MI  = 50_000_000          # separador >=50mi vs <50mi
+CUST_CLIENTE    = 'Cliente'           # código do cliente na TB_DIVERSIFICADOR
+
+# Clientes retirados da custódia (rankings e total Nobel) — exclusões temporárias.
+# Os códigos ficam SÓ no .env local (CLIENTES_EXCLUIDOS_CUSTODIA="COD1,COD2"), nunca no repositório.
+CLIENTES_EXCLUIDOS_CUSTODIA = [
+    c.strip() for c in _os.environ.get('CLIENTES_EXCLUIDOS_CUSTODIA', '').split(',') if c.strip()
+]
 
 # ── ASSESSORES ATIVOS ────────────────────────────────────
 ARQUIVO_ASSESSORES = _os.environ.get(
     'ARQUIVO_ASSESSORES',
-    r'C:\Users\Usuário\vBox\Business Intelligence - Brandao (share 1)\AUTOMACOES\CAPTACAO\relatorio-captacao\assessor.json'
+    _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'assessor.json')
 )
 
 # ── REGRAS DE NEGÓCIO ─────────────────────────────────────────
 EQUIPES_EXCLUIDAS  = ['OPS']          # legado, mantido por compatibilidade
 EQUIPES_PERMITIDAS = [                # unicas equipes exibidas no relatorio
-    'PRIVATE', 'BRAVO', 'RIO PRETO', 'SMART',
+    'PRIVATE', 'ANYWHERE', 'SMART',
 ]
 CONSIDERAR_ZERADOS = False
 
@@ -84,19 +101,19 @@ CF_API_KEY        = _os.environ.get('CF_API_KEY', '')
 CF_API_EMAIL      = _os.environ.get('CF_API_EMAIL', '')
 CF_D1_DATABASE_ID = _os.environ.get('CF_D1_DATABASE_ID', '')
 
-# 'excel'    → lê dos arquivos Excel locais (padrão, modo local)
-# 'd1'       → lê do Cloudflare D1 (modo nuvem — GitHub Actions)
+# 'excel'    → lê dos arquivos Excel locais (alternativa)
+# 'd1'       → lê do nobel-performance-db no Cloudflare D1 (padrão)
 # 'postgres' → lê do PostgreSQL VPS (modo container Docker / VPS)
-FONTE_DADOS = _os.environ.get('FONTE_DADOS', 'excel')
+FONTE_DADOS = _os.environ.get('FONTE_DADOS', 'd1')
 
 # ── CONTROLE ─────────────────────────────────────────────────
 MODO_TESTE_EMAIL = False   # True = imprime HTML no console, não envia
 LOG_LEVEL        = 'INFO'
 
 # ── EMAIL — MODO DE ENVIO ────────────────────────────────────────────────────
-# 'outlook' → usa Outlook via win32com (apenas local/Windows com Outlook instalado)
-# 'smtp'    → usa SMTP direto (funciona em nuvem, GitHub Actions, qualquer SO)
-# Para execução em nuvem, defina EMAIL_MODO=smtp nas variáveis de ambiente.
+# 'outlook' → Outlook via win32com (apenas local/Windows com Outlook instalado)
+# 'smtp'    → SMTP direto (bloqueado no M365 desde 2022 — usar graph)
+# 'graph'   → Microsoft Graph API (recomendado para nuvem/GitHub Actions)
 EMAIL_MODO = _os.environ.get('EMAIL_MODO', 'outlook')
 
 # ── EMAIL — SMTP (Office 365 ou Gmail) ─────────────────────────────────────
@@ -106,3 +123,12 @@ SMTP_PORT        = int(_os.environ.get('SMTP_PORT', '587') or '587')
 SMTP_USER        = _os.environ.get('SMTP_USER',     '')   # ex: relatorio@nobelcapital.com.br
 SMTP_PASSWORD    = _os.environ.get('SMTP_PASSWORD', '')   # senha ou app-password
 SMTP_FROM        = _os.environ.get('SMTP_FROM',     SMTP_USER)
+
+# ── EMAIL — MICROSOFT GRAPH API ──────────────────────────────────────────────
+# Para uso em nuvem quando o tenant M365 bloqueia SMTP AUTH básico.
+# Requer app registrada no Entra ID com permissão Mail.Send (application).
+# Ver: docs/PEDIDO_TI_ENTRA_ID.md
+GRAPH_CLIENT_ID     = _os.environ.get('GRAPH_CLIENT_ID',     '')
+GRAPH_TENANT_ID     = _os.environ.get('GRAPH_TENANT_ID',     '')
+GRAPH_CLIENT_SECRET = _os.environ.get('GRAPH_CLIENT_SECRET', '')
+GRAPH_FROM          = _os.environ.get('GRAPH_FROM',          '')   # mailbox remetente

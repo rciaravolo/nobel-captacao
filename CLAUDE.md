@@ -23,7 +23,7 @@ Gera e envia **automaticamente por e-mail** o relatório diário de captação e
 4️⃣  Gráfico captação   → chart_generator.py  (barras diárias do mês)
 5️⃣  Contas (mov. base) → contas_etl.py  (ativacao/evasao/habilitacao/positivador)
     └─ Gráfico contas   → chart_generator.gerar_grafico_contas()
-6️⃣  ETL Custódia       → etl_bases.py   (TB_POSITIVADOR)
+6️⃣  ETL Custódia       → etl_bases.py   (TB_DIVERSIFICADOR, agregado por assessor)
 7️⃣  Envio e-mail       → email_sender.py (Outlook ou SMTP)
 ```
 
@@ -41,7 +41,6 @@ Gera e envia **automaticamente por e-mail** o relatório diário de captação e
 | `contas_etl.py` | ETL de Ativação / Habilitação / Evasão de contas |
 | `cloudflare_d1.py` | Cliente da API Cloudflare D1 |
 | `push_cloudflare_d1.py` | Push local → Cloudflare D1 |
-| `push_para_postgres.py` | Push local → PostgreSQL VPS |
 | `assessor.json` | Lista de assessores ativos por equipe |
 | `consolidacao.py` | Cálculo de totais e resumos |
 
@@ -49,8 +48,8 @@ Gera e envia **automaticamente por e-mail** o relatório diário de captação e
 
 ```python
 CAMINHO_BASE = r'C:\Users\Usuário\vBox\ONE PAGE'
-# Base 1: arquivo *BASES ONE PAGE*.xlsx    sheet=TB_CAP
-# Base 2: arquivo ONE PAGE - ATUAL_V2.xlsm sheet=CAPTAÇÃO ATUAL, HISTÓRICO CAP, TB_POSITIVADOR
+# Base 1: arquivo *BASES ONE PAGE*.xlsx    sheet=TB_CAP, TB_DIVERSIFICADOR
+# Base 2: arquivo ONE PAGE - ATUAL_V2.xlsm sheet=CAPTAÇÃO ATUAL, HISTÓRICO CAP
 ```
 
 ### Movimentação de Contas (contas_etl.py)
@@ -61,7 +60,8 @@ _CONTAS_DIR = r'C:\Users\Usuário\vBox\ONE PAGE\TESTE'
 
 > ⚠️ **ATENÇÃO — NÃO ALTERAR ESTE CAMINHO:** O diretório correto é `ONE PAGE\TESTE`.
 > A pasta `3. DIARIO DE BASE` **não deve ser usada** aqui — houve tentativas de "correção" que quebraram o pipeline.
-> Arquivos necessários dentro de `TESTE\`: `ativacao.xlsx`, `evasao.xlsx`, `habilitacao.xlsx`, `Relatório Positivador.xlsx`
+> Arquivos necessários dentro de `TESTE\`: `ativacao.xlsx`, `evasao.xlsx`, `habilitacao.xlsx`.
+> O "Net Em M" por cliente vem do TB_DIVERSIFICADOR (via `ARQUIVO_1`), não mais de um arquivo Positivador separado.
 
 ### Assessores
 
@@ -71,14 +71,23 @@ ARQUIVO_ASSESSORES = r'...\relatorio-captacao\assessor.json'
 
 > O `assessor.json` fica **dentro** do repositório (pasta `relatorio-captacao`), não na raiz de CAPTACAO.
 
+## Modo teste
+
+Quando o usuário pedir "modo teste" / "disparar em teste" / similar, sempre redirecionar o e-mail para **`rafael.brandao@nobelcapital.com.br`** (nunca para o `timenobel@` e nunca para `bi@`):
+
+```powershell
+$env:EMAIL_DESTINATARIO = "rafael.brandao@nobelcapital.com.br"; python main.py
+```
+
 ## Modos de execução
 
 ### Fonte de dados (`FONTE_DADOS`)
 | Valor | Quando usar |
 |-------|-------------|
-| `excel` | Local — lê diretamente do vBox (padrão) |
-| `d1` | GitHub Actions — lê do Cloudflare D1 |
-| `postgres` | Container Docker / VPS — lê do PostgreSQL |
+| `excel` | Alternativa: lê direto do vBox (`$env:FONTE_DADOS = "excel"`) |
+| `d1` | **Padrão desde 2026-12-02**: lê do `nobel-performance-db` (intranet), somente leitura |
+
+> `postgres` foi descontinuado (2026-09) — não há mais VPS/Docker em produção. Scripts arquivados em `_arquivo_morto/deploy_postgres/`.
 
 ### Modo e-mail (`EMAIL_MODO`)
 | Valor | Quando usar |
@@ -99,7 +108,10 @@ executar_relatorio.bat
 python main.py
 ```
 
-## Automação em nuvem (GitHub Actions)
+## Automação em nuvem (GitHub Actions) — DESATIVADA em 2026-12-02
+
+> O envio diário roda pelo Agendador do Windows ("Nobel - Relatorio Captacao", 17:45).
+> O workflow foi desativado no GitHub; o texto abaixo é histórico.
 
 **Fluxo completo:**
 ```
@@ -116,21 +128,20 @@ python main.py
 ## Scripts de deploy
 
 ```
-deploy/
-├── deploy_vps.sh       # Script de setup do servidor VPS
-├── crontab             # Crontab para execução no VPS
-└── init_captacao.sql   # Schema inicial do PostgreSQL
+push_para_cloudflare.bat # BLOQUEADO no nobel-performance-db (regravaria tabelas da intranet)
 ```
 
-```
-Dockerfile              # Container para rodar o relatório
-push_para_postgres.bat  # Envia dados locais → PostgreSQL VPS (porta 5433)
-push_para_cloudflare.bat # Envia dados locais → Cloudflare D1
-```
+> Deploy via VPS/Docker/PostgreSQL foi descontinuado (2026-09). Os scripts (`Dockerfile`,
+> `deploy_vps.sh`, `crontab`, `init_captacao.sql`, `push_para_postgres.py/bat`) ficam
+> arquivados em `_arquivo_morto/deploy_postgres/` como referência histórica.
 
 ## Equipes ativas
 
-`PRIVATE`, `BRAVO`, `RIO PRETO`, `SMART`
+`PRIVATE`, `ANYWHERE`, `SMART`
+
+> ANYWHERE substituiu BRAVO (a base passou a trazer `ANYWHERE` no `Núcleo`). Em 2026-10-15 o relatório saiu sem a equipe porque o filtro ainda listava `BRAVO`.
+
+> RIO PRETO foi dissolvida em 2026-07. Cristiane Mellote e Evandro Delduque migraram para BRAVO; Marcelo Almeida para PRIVATE; Elise Okayama e Viviane Fabbri saíram.
 
 > ⚠️ O campo `Núcleo` no Excel usa `SMART` para todos os sub-times (Global/Unique/Alfa). Os assessores continuam com sub-time em `assessor.json`, mas o filtro ETL usa `SMART`.
 
@@ -141,14 +152,16 @@ Limite custódia: `>=50MM` (grandes) vs `<50MM` (pequenos)
 ```env
 CAMINHO_BASE         # Raiz do vBox ONE PAGE (default local)
 CONTAS_DIR           # Diretório com planilhas de contas (default: ONE PAGE\TESTE) ← NÃO MUDAR
-FONTE_DADOS          # excel | d1 | postgres
+FONTE_DADOS          # excel | d1
 EMAIL_MODO           # outlook | smtp
 EMAIL_DESTINATARIO   # Override do destinatário (modo teste)
 ARQUIVO_ASSESSORES   # Path do assessor.json
-PG_HOST / PG_PORT / PG_DB / PG_USER / PG_PASSWORD / PG_SSLMODE
-CF_ACCOUNT_ID / CF_API_KEY / CF_API_EMAIL / CF_D1_DATABASE_ID
+CF_ACCOUNT_ID / CF_API_TOKEN / CF_D1_DATABASE_ID
 SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM
 ```
+
+> `PG_HOST / PG_PORT / PG_DB / PG_USER / PG_PASSWORD / PG_SSLMODE` não são mais usados
+> (Postgres descontinuado, ver acima).
 
 ## Convenções de desenvolvimento
 
@@ -166,3 +179,4 @@ SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM
 | `assessor.json` dentro do repo (`relatorio-captacao/`) | Antes apontava para pasta pai incorreta |
 | GitHub Actions com FONTE_DADOS=d1 | Não depende de o PC estar ligado às 17h |
 | SMTP_PORT tolerante a string vazia | Secrets do GitHub Actions podem retornar vazio |
+| Postgres/VPS/Docker descontinuados (2026-09) | Sem uso em produção; scripts arquivados em `_arquivo_morto/deploy_postgres/` |
