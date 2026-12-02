@@ -84,8 +84,8 @@ $env:EMAIL_DESTINATARIO = "rafael.brandao@nobelcapital.com.br"; python main.py
 ### Fonte de dados (`FONTE_DADOS`)
 | Valor | Quando usar |
 |-------|-------------|
-| `excel` | Local — lê diretamente do vBox (padrão) |
-| `d1` | GitHub Actions — lê do Cloudflare D1 |
+| `excel` | Alternativa: lê direto do vBox (`$env:FONTE_DADOS = "excel"`) |
+| `d1` | **Padrão desde 2026-12-02**: lê do `nobel-performance-db` (intranet), somente leitura |
 
 > `postgres` foi descontinuado (2026-09) — não há mais VPS/Docker em produção. Scripts arquivados em `_arquivo_morto/deploy_postgres/`.
 
@@ -108,7 +108,10 @@ executar_relatorio.bat
 python main.py
 ```
 
-## Automação em nuvem (GitHub Actions)
+## Automação em nuvem (GitHub Actions) — DESATIVADA em 2026-12-02
+
+> O envio diário roda pelo Agendador do Windows ("Nobel - Relatorio Captacao", 17:45).
+> O workflow foi desativado no GitHub; o texto abaixo é histórico.
 
 **Fluxo completo:**
 ```
@@ -125,7 +128,7 @@ python main.py
 ## Scripts de deploy
 
 ```
-push_para_cloudflare.bat # Envia dados locais → Cloudflare D1
+push_para_cloudflare.bat # BLOQUEADO no nobel-performance-db (regravaria tabelas da intranet)
 ```
 
 > Deploy via VPS/Docker/PostgreSQL foi descontinuado (2026-09). Os scripts (`Dockerfile`,
@@ -153,7 +156,7 @@ FONTE_DADOS          # excel | d1
 EMAIL_MODO           # outlook | smtp
 EMAIL_DESTINATARIO   # Override do destinatário (modo teste)
 ARQUIVO_ASSESSORES   # Path do assessor.json
-CF_ACCOUNT_ID / CF_API_KEY / CF_API_EMAIL / CF_D1_DATABASE_ID
+CF_ACCOUNT_ID / CF_API_TOKEN / CF_D1_DATABASE_ID
 SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD / SMTP_FROM
 ```
 

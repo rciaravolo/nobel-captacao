@@ -7,8 +7,8 @@ Usa a API REST do D1:
 
 Credenciais via variáveis de ambiente (ou arquivo .env):
   CF_ACCOUNT_ID  — ID da conta Cloudflare (f88f9d5c...)
-  CF_API_KEY     — Global API Key (cfk_...)
-  CF_API_EMAIL   — Email da conta Cloudflare
+  CF_API_TOKEN   — API Token (Bearer), preferido
+  CF_API_KEY + CF_API_EMAIL — Global API Key (legado, usado só sem CF_API_TOKEN)
   CF_D1_DATABASE_ID — ID do banco D1
 """
 
@@ -22,20 +22,26 @@ logger = logging.getLogger(__name__)
 
 # ── Credenciais (preenchidas em tempo de execução via env ou .env) ──────────
 CF_ACCOUNT_ID     = ''
+CF_API_TOKEN      = ''
 CF_API_KEY        = ''
 CF_API_EMAIL      = ''
 CF_D1_DATABASE_ID = ''
 
 _BASE_URL = ''
 
+# Banco da intranet (nobel-performance-db): SOMENTE LEITURA para este projeto.
+# O push apaga e regrava tb_cap/tb_diversificador, que aqui pertencem à intranet.
+_BANCOS_SOMENTE_LEITURA = {'26c63032-95a4-465a-ace8-f01742fa0aa6'}
+
 
 def _init():
     """Lê credenciais do ambiente (chamado uma vez antes do primeiro uso)."""
-    global CF_ACCOUNT_ID, CF_API_KEY, CF_API_EMAIL, CF_D1_DATABASE_ID, _BASE_URL
+    global CF_ACCOUNT_ID, CF_API_TOKEN, CF_API_KEY, CF_API_EMAIL, CF_D1_DATABASE_ID, _BASE_URL
     CF_ACCOUNT_ID     = os.environ.get('CF_ACCOUNT_ID', '')
+    CF_API_TOKEN      = os.environ.get('CF_API_TOKEN', '').strip()
     CF_API_KEY        = os.environ.get('CF_API_KEY', '')
     CF_API_EMAIL      = os.environ.get('CF_API_EMAIL', '')
-    CF_D1_DATABASE_ID = os.environ.get('CF_D1_DATABASE_ID', '')
+    CF_D1_DATABASE_ID = os.environ.get('CF_D1_DATABASE_ID', '').strip()
     _BASE_URL = (
         f"https://api.cloudflare.com/client/v4/accounts/"
         f"{CF_ACCOUNT_ID}/d1/database/{CF_D1_DATABASE_ID}"
@@ -45,10 +51,15 @@ def _init():
 def is_configured() -> bool:
     """True se as credenciais CF estão definidas no ambiente."""
     _init()
-    return bool(CF_ACCOUNT_ID and CF_API_KEY and CF_API_EMAIL and CF_D1_DATABASE_ID)
+    return bool(CF_ACCOUNT_ID and CF_D1_DATABASE_ID and (CF_API_TOKEN or (CF_API_KEY and CF_API_EMAIL)))
 
 
 def _headers() -> dict:
+    if CF_API_TOKEN:
+        return {
+            "Authorization": f"Bearer {CF_API_TOKEN}",
+            "Content-Type": "application/json",
+        }
     return {
         "X-Auth-Key":   CF_API_KEY,
         "X-Auth-Email": CF_API_EMAIL,
@@ -59,6 +70,8 @@ def _headers() -> dict:
 def _query(sql: str, params: list = None) -> dict:
     """Executa uma query SQL no D1 e retorna o resultado."""
     _init()
+    if CF_D1_DATABASE_ID.lower() in _BANCOS_SOMENTE_LEITURA and not sql.lstrip().upper().startswith('SELECT'):
+        raise RuntimeError("Gravação bloqueada: o nobel-performance-db é somente leitura para este projeto.")
     url = f"{_BASE_URL}/query"
     body = {"sql": sql, "params": params or []}
     try:
@@ -212,80 +225,57 @@ def push_tb_diversificador(df: pd.DataFrame):
     logger.info("Push TB_DIVERSIFICADOR concluído.")
 
 
-# ── Pull (D1 → Python) ───────────────────────────────────────────────────────
+# ── Pull (nobel-performance-db → Python) ─────────────────────────────────────
+# Lê as tabelas da intranet e devolve os nomes de coluna do Excel.
 
 def pull_tb_cap() -> tuple[pd.DataFrame, str]:
-    """
-    Lê TB_CAP do D1.
-    Retorna (DataFrame com colunas no formato esperado pelo etl_bases, data_ref_str).
-    """
+    """Retorna (DataFrame no formato da TB_CAP do Excel, data de atualização dd/mm/aaaa)."""
     import config as _cfg
 
     logger.info("Pull TB_CAP ← D1...")
-    result = _query("SELECT * FROM tb_cap ORDER BY id")
-    rows = result['result'][0]['results']
-
+    rows = _query("SELECT * FROM tb_cap ORDER BY rowid")['result'][0]['results']
     if not rows:
-        logger.warning("TB_CAP está vazio no D1!")
-        return pd.DataFrame(), datetime.now().strftime('%d/%m/%Y')
+        raise RuntimeError("tb_cap está vazia no D1 — relatório interrompido.")
 
-    df = pd.DataFrame(rows)
-
-    # Renomeia colunas ASCII → nomes originais do Excel
-    df = df.rename(columns={
-        'codigo_real':    'Codigo Real',
-        'captacao':       _cfg.COLUNA_VALOR,
-        'nucleo':         _cfg.COLUNA_TIME,
-        'assessor':       _cfg.COLUNA_ASSESSOR,
-        'data_transacao': _cfg.COLUNA_DATA,
-        'status':         _cfg.COLUNA_STATUS,
+    df = pd.DataFrame(rows).rename(columns={
+        'id_assessor':   'Codigo Real',
+        'captacao':      _cfg.COLUNA_VALOR,
+        'equipe':        _cfg.COLUNA_TIME,
+        'nome_assessor': _cfg.COLUNA_ASSESSOR,
+        'data':          _cfg.COLUNA_DATA,
     })
-
-    df[_cfg.COLUNA_VALOR] = pd.to_numeric(df[_cfg.COLUNA_VALOR], errors='coerce').fillna(0)
-    df[_cfg.COLUNA_DATA]  = pd.to_datetime(df[_cfg.COLUNA_DATA], errors='coerce')
-
-    # Recupera a data de referência armazenada no push
-    data_str = datetime.now().strftime('%d/%m/%Y')
-    try:
-        meta = _query(
-            "SELECT valor FROM metadata WHERE chave = 'tb_cap_data_ref'"
-        )
-        raw = meta['result'][0]['results']
-        if raw:
-            val = raw[0]['valor']
-            # Se for ISO datetime, converte para dd/mm/aaaa
-            try:
-                dt = datetime.fromisoformat(val)
-                data_str = dt.strftime('%d/%m/%Y')
-            except ValueError:
-                data_str = val  # já está no formato desejado
-    except Exception:
-        pass
+    data_ref = pd.to_datetime(df['data_atualizacao'], errors='coerce').max()
+    if pd.isna(data_ref):
+        raise RuntimeError("tb_cap sem data_atualizacao válida no D1 — relatório interrompido.")
+    data_str = data_ref.strftime('%d/%m/%Y')
 
     logger.info(f"  → {len(df)} registros TB_CAP carregados do D1 (ref: {data_str})")
     return df, data_str
 
 
 def pull_tb_diversificador() -> pd.DataFrame:
-    """Lê TB_DIVERSIFICADOR do D1 e retorna DataFrame com colunas no formato original."""
+    """Custódia por assessor/cliente (soma dos produtos), com os nomes de coluna do Excel."""
     import config as _cfg
 
     logger.info("Pull TB_DIVERSIFICADOR ← D1...")
-    result = _query("SELECT * FROM tb_diversificador ORDER BY id")
-    rows = result['result'][0]['results']
-
+    # Soma no banco: ~50 mil linhas por produto viram uma por cliente.
+    # O cliente fica para que CLIENTES_EXCLUIDOS_CUSTODIA funcione.
+    rows = _query(
+        "SELECT id_assessor, nome_assessor, equipe, id_cliente, SUM(net) AS net "
+        "FROM tb_diversificador GROUP BY id_assessor, nome_assessor, equipe, id_cliente"
+    )['result'][0]['results']
     if not rows:
-        logger.warning("TB_DIVERSIFICADOR está vazio no D1!")
-        return pd.DataFrame()
+        raise RuntimeError("tb_diversificador está vazia no D1 — relatório interrompido.")
 
-    df = pd.DataFrame(rows)
-    df = df.rename(columns={
-        'codigo_real': _cfg.CUST_CODIGO,
-        'assessor':    _cfg.CUST_ASSESSOR,
-        'nucleo':      _cfg.CUST_TIME,
-        'net':         _cfg.CUST_VALOR,
+    df = pd.DataFrame(rows).rename(columns={
+        'id_assessor':   _cfg.CUST_CODIGO,
+        'nome_assessor': _cfg.CUST_ASSESSOR,
+        'equipe':        _cfg.CUST_TIME,
+        'id_cliente':    _cfg.CUST_CLIENTE,
+        'net':           _cfg.CUST_VALOR,
     })
-    df[_cfg.CUST_VALOR] = pd.to_numeric(df[_cfg.CUST_VALOR], errors='coerce').fillna(0)
+    # id numérico pode voltar com ".0" no fim
+    df[_cfg.CUST_CLIENTE] = df[_cfg.CUST_CLIENTE].astype(str).str.replace(r'\.0$', '', regex=True)
 
-    logger.info(f"  → {len(df)} registros TB_DIVERSIFICADOR carregados do D1")
+    logger.info(f"  → {len(df)} registros assessor/cliente carregados do D1")
     return df

@@ -285,6 +285,7 @@ def executar_etl_escritorio() -> tuple[pd.DataFrame, str]:
         from cloudflare_d1 import pull_tb_cap
         logger.info("=== ETL ESCRITORIO (D1 — total bruto sem filtro) ===")
         df, data_str = pull_tb_cap()
+        df = padronizar_dataframe(df, nome_base='tb_cap-d1-escritorio')
         return df, data_str
 
     logger.info("=== ETL ESCRITORIO (Base1 — total bruto sem filtro) ===")
@@ -328,6 +329,7 @@ def executar_etl(assessores_ativos: set = None) -> pd.DataFrame:
         if assessores_ativos is None:
             assessores_ativos = carregar_assessores_ativos()
         df, _ = pull_tb_cap()
+        df = padronizar_dataframe(df, nome_base='tb_cap-d1')
         df = filtrar_por_equipes(df)
         if assessores_ativos and 'Codigo Real' in df.columns:
             antes = len(df)
@@ -389,7 +391,7 @@ def executar_etl_custodia_escritorio() -> pd.DataFrame:
     if config.FONTE_DADOS == 'd1':
         from cloudflare_d1 import pull_tb_diversificador
         logger.info("=== ETL CUSTODIA ESCRITORIO (D1 — sem filtro) ===")
-        return pull_tb_diversificador()
+        return _agregar_custodia(pull_tb_diversificador(), nome_base='D1-Escritorio')
 
     logger.info("=== ETL CUSTODIA ESCRITORIO (sem filtro de assessores) ===")
     df = carregar_base(config.ARQUIVO_1, config.SHEET_CUSTODIA, engine='openpyxl')
@@ -425,7 +427,7 @@ def executar_etl_custodia(assessores_ativos: set = None) -> pd.DataFrame:
         logger.info("=== INICIANDO ETL CUSTODIA (fonte: Cloudflare D1) ===")
         if assessores_ativos is None:
             assessores_ativos = carregar_assessores_ativos()
-        df = pull_tb_diversificador()
+        df = _agregar_custodia(pull_tb_diversificador(), nome_base='D1')
         # Filtra equipes permitidas
         permitidas = [e.upper() for e in config.EQUIPES_PERMITIDAS]
         antes = len(df)
