@@ -84,8 +84,8 @@ $env:EMAIL_DESTINATARIO = "rafael.brandao@nobelcapital.com.br"; python main.py
 ### Fonte de dados (`FONTE_DADOS`)
 | Valor | Quando usar |
 |-------|-------------|
-| `excel` | Alternativa: lê direto do vBox (`$env:FONTE_DADOS = "excel"`) |
-| `d1` | **Padrão desde 2026-12-02**: lê do `nobel-performance-db` (intranet), somente leitura |
+| `excel` | **Padrão** (voltou em 2026-12-04): lê a planilha direto do vBox |
+| `d1` | Alternativa (`FONTE_DADOS=d1` no `.env`): lê do `nobel-performance-db` (intranet), somente leitura. Foi padrão de 02 a 04/12/2026; o D1 costuma atrasar alguns dias em relação à planilha |
 
 > `postgres` foi descontinuado (2026-09) — não há mais VPS/Docker em produção. Scripts arquivados em `_arquivo_morto/deploy_postgres/`.
 

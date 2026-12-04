@@ -101,10 +101,10 @@ CF_API_KEY        = _os.environ.get('CF_API_KEY', '')
 CF_API_EMAIL      = _os.environ.get('CF_API_EMAIL', '')
 CF_D1_DATABASE_ID = _os.environ.get('CF_D1_DATABASE_ID', '')
 
-# 'excel'    → lê dos arquivos Excel locais (alternativa)
-# 'd1'       → lê do nobel-performance-db no Cloudflare D1 (padrão)
+# 'excel'    → lê da planilha local no vBox (padrão)
+# 'd1'       → lê do nobel-performance-db no Cloudflare D1 (alternativa, somente leitura)
 # 'postgres' → lê do PostgreSQL VPS (modo container Docker / VPS)
-FONTE_DADOS = _os.environ.get('FONTE_DADOS', 'd1')
+FONTE_DADOS = _os.environ.get('FONTE_DADOS', 'excel')
 
 # ── CONTROLE ─────────────────────────────────────────────────
 MODO_TESTE_EMAIL = False   # True = imprime HTML no console, não envia
