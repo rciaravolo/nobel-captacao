@@ -166,16 +166,21 @@ def carregar_assessores_ativos() -> set:
     return ativos
 
 
-def carregar_assessores_ranking() -> tuple:
-    """Retorna (ids_ranking, nomes_ranking): assessores ativos com incluir_ranking != false."""
+def carregar_assessores_ranking(custodia: bool = False) -> tuple:
+    """Retorna (ids_ranking, nomes_ranking): assessores ativos com incluir_ranking != false.
+
+    Com custodia=True, tira também quem tem incluir_ranking_custodia = false (sai só da
+    lista individual de custódia; os totais e o ranking de captação não mudam).
+    """
     with open(config.ARQUIVO_ASSESSORES, encoding='utf-8-sig') as f:
         data = json.load(f)
     elegíveis = [a for a in data
                  if a.get('status', '').strip().lower() == 'ativo'
-                 and a.get('incluir_ranking', True) is not False]
+                 and a.get('incluir_ranking', True) is not False
+                 and not (custodia and a.get('incluir_ranking_custodia', True) is False)]
     ids   = set().union(*(_ids_do_assessor(a) for a in elegíveis)) if elegíveis else set()
     nomes = {normalizar_nome(a['nome_assessor']) for a in elegíveis}
-    logger.info(f"  → {len(elegíveis)} assessores elegíveis para ranking")
+    logger.info(f"  → {len(elegíveis)} assessores elegíveis para ranking{' de custódia' if custodia else ''}")
     return ids, nomes
 
 
