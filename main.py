@@ -52,7 +52,8 @@ def main():
     try:
         # 1️⃣  ETL — Leitura e merge das bases
         assessores_ativos = carregar_assessores_ativos()
-        ids_ranking, nomes_ranking = carregar_assessores_ranking()
+        ids_ranking, _ = carregar_assessores_ranking()
+        ids_rank_cust, nomes_rank_cust = carregar_assessores_ranking(custodia=True)
 
         df = executar_etl(assessores_ativos)
         df.attrs['assessores_ranking'] = ids_ranking
@@ -88,8 +89,8 @@ def main():
 
         # 6️⃣  ETL e rankings de custodia
         df_cust             = executar_etl_custodia(assessores_ativos)
-        df_cust.attrs['codigos_ranking'] = ids_ranking
-        df_cust.attrs['nomes_ranking'] = nomes_ranking
+        df_cust.attrs['codigos_ranking'] = ids_rank_cust
+        df_cust.attrs['nomes_ranking'] = nomes_rank_cust
         df_cust_escritorio  = executar_etl_custodia_escritorio()
         resumo_cust         = calcular_resumo_custodia(df_cust, df_cust_escritorio)
         rank_cust_times     = gerar_ranking_custodia_times(df_cust, df_cust_escritorio)

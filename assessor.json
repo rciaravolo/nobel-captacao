@@ -46,7 +46,8 @@
     "nome_assessor": "Giordano Molinari",
     "equipe": "ANYWHERE",
     "status": "Ativo",
-    "mail_assessor": "giordano.molinari@nobelcapital.com.br"
+    "mail_assessor": "giordano.molinari@nobelcapital.com.br",
+    "incluir_ranking_custodia": false
   },
   {
     "id_assessor": "A24984",
@@ -291,7 +292,8 @@
     "nome_assessor": "Rodrigo Conforti",
     "equipe": "SMART",
     "status": "Ativo",
-    "mail_assessor": "rodrigo.conforti@nobelcapital.com.br"
+    "mail_assessor": "rodrigo.conforti@nobelcapital.com.br",
+    "incluir_ranking_custodia": false
   },
   {
     "id_assessor": "A51250",
