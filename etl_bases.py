@@ -130,6 +130,29 @@ def _filtrar_custodia_ativos(df: pd.DataFrame, assessores_ativos: set) -> pd.Dat
     return df
 
 
+def _filtrar_captacao_ativos(df: pd.DataFrame, assessores_ativos: set) -> pd.DataFrame:
+    """Filtra captação pelos assessores ativos e avisa no log quem ficou de fora.
+
+    Sem o aviso, um assessor novo some dos rankings e do total da equipe sem deixar rastro.
+    """
+    antes = len(df)
+    codigos = df['Codigo Real'].astype(str).str.strip().str.upper()
+    manter = codigos.isin(assessores_ativos)
+
+    descartadas = df[~manter]
+    for codigo, linhas in descartadas.groupby(codigos[~manter]):
+        logger.warning(
+            f"  → ATENÇÃO: '{linhas[config.COLUNA_ASSESSOR].iloc[0]}' ({codigo}, "
+            f"{linhas[config.COLUNA_TIME].iloc[0]}) não está ativo no assessor.json — "
+            f"{len(linhas)} lançamentos, R$ {linhas[config.COLUNA_VALOR].sum():,.2f} de captação "
+            f"ficaram fora dos rankings. Se for assessor novo, cadastre-o."
+        )
+
+    df = df[manter].copy()
+    logger.info(f"  → Assessores ativos (por código): {antes} → {len(df)} registros")
+    return df
+
+
 def carregar_assessores_ativos() -> set:
     """Lê assessor.json e retorna set de ids dos assessores ativos."""
     logger.info("Carregando assessores ativos do assessor.json...")
@@ -332,9 +355,7 @@ def executar_etl(assessores_ativos: set = None) -> pd.DataFrame:
         df = padronizar_dataframe(df, nome_base='tb_cap-d1')
         df = filtrar_por_equipes(df)
         if assessores_ativos and 'Codigo Real' in df.columns:
-            antes = len(df)
-            df = df[df['Codigo Real'].astype(str).str.strip().str.upper().isin(assessores_ativos)].copy()
-            logger.info(f"  → Assessores ativos: {antes} → {len(df)} registros")
+            df = _filtrar_captacao_ativos(df, assessores_ativos)
         df.attrs['assessores_ativos'] = assessores_ativos
         logger.info(f"=== ETL D1 CONCLUÍDO: {len(df)} registros válidos ===")
         return df
@@ -369,9 +390,7 @@ def executar_etl(assessores_ativos: set = None) -> pd.DataFrame:
 
     # 7. Filtro de assessores ativos
     if assessores_ativos and 'Codigo Real' in df.columns:
-        antes = len(df)
-        df = df[df['Codigo Real'].astype(str).str.strip().str.upper().isin(assessores_ativos)].copy()
-        logger.info(f"  → Assessores ativos (por nome): {antes} → {len(df)} registros")
+        df = _filtrar_captacao_ativos(df, assessores_ativos)
 
     # Guarda assessores_ativos no df como atributo para uso posterior no ranking
     df.attrs['assessores_ativos'] = assessores_ativos
