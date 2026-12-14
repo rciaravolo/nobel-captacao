@@ -209,6 +209,13 @@
     "mail_assessor": "vitor.baqueiro@nobelcapital.com.br"
   },
   {
+    "id_assessor": "A13702",
+    "nome_assessor": "Alexandre Lueken",
+    "equipe": "SMART",
+    "status": "Ativo",
+    "mail_assessor": ""
+  },
+  {
     "id_assessor": "A20949",
     "nome_assessor": "Fabio Castelucci",
     "equipe": "SMART",
